@@ -40,6 +40,7 @@ h1#title {
   width: calc(100% + 96px);
   height: 170px;
   object-fit: cover;
+  object-position: 50% -18px;  /* the picture sits 18px higher than the frame's top edge; the bottom is faded out by the mask */
   margin: -20px -48px 4px;
   -webkit-mask-image: linear-gradient(#000 80%, transparent);
   mask-image: linear-gradient(#000 80%, transparent);

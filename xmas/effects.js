@@ -50,9 +50,9 @@
     return box;
   }
 
-  // The left girl's picture is 300px taller than the original (room for the upright hat), so the die in
+  // The left girl's picture is 340px taller than the original (room for the upright hat), so the die in
   // her hand sits lower in the picture, as a fraction of its height. Keep in step with make_hats.py.
-  const HAT_PAD = 300, ORIGINAL_HEIGHT = 872;
+  const HAT_PAD = 340, ORIGINAL_HEIGHT = 872;
   HAND_DIE.y = (HAND_DIE.y * ORIGINAL_HEIGHT + HAT_PAD) / (ORIGINAL_HEIGHT + HAT_PAD);
   placeHandDie();
 
@@ -96,7 +96,20 @@
   heartRain = function () {
     baseRain();
     const pieces = [...document.querySelectorAll('.heart-rain:last-of-type span')];
-    pieces.forEach((piece, i) => { piece.textContent = XMAS_RAIN[i % XMAS_RAIN.length]; });
+    const kept = pieces.filter((piece, i) => {
+      const keep = !lighterRain || i % 5 < 3;  // lighter rain: 24 of the 40 pieces
+      if (!keep) piece.remove();
+      return keep;
+    });
+    kept.forEach((piece, i) => { piece.textContent = XMAS_RAIN[i % XMAS_RAIN.length]; });
+  };
+
+  // Stopping partway (cash out) gets a lighter rain than clearing every stage.
+  let lighterRain = false;
+  const baseCashOut = cashOut;
+  cashOut = function () {
+    lighterRain = true;
+    try { baseCashOut(); } finally { lighterRain = false; }
   };
 
   const card = document.getElementById('card');
