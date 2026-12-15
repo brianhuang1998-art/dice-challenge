@@ -147,7 +147,7 @@ h1#title {
 @keyframes xmasTwinkle { 50% { opacity: 0.5; } }
 
 /* ---------- falling snow (built by effects.js) ---------- */
-/* two sheets of flakes slide down as a whole, so only two layers move however many flakes there are */
+/* one sheet of flakes slides down as a whole, so a single layer moves however many flakes there are */
 .card > .xmas-snow,
 #overArea > .xmas-snow {
   position: absolute;
@@ -165,7 +165,6 @@ h1#title {
   will-change: transform;
   animation: xmasFall 22s linear infinite;
 }
-.xmas-snow b + b { animation-duration: 34s; opacity: 0.6; }
 .xmas-snow i { position: absolute; border-radius: 50%; background: #fff; }
 /* each sheet holds its flakes twice, one screen apart, so the loop has no seam */
 @keyframes xmasFall {
@@ -174,10 +173,14 @@ h1#title {
 }
 #overArea > .over-stage { position: relative; z-index: 1; }
 
-/* the dice get the whole frame budget while they are dragged or rolling */
+/* the dice get the whole frame budget while they are dragged, spinning or rolling: the snow fades out
+   (a fully transparent layer is skipped by the graphics card) and the decorations hold still */
+.card > .xmas-snow { transition: opacity 0.25s; }
+.card.xmas-busy > .xmas-snow,
+.card:has(.dice-row.rolling .dice-pedestal:not(.landed)) > .xmas-snow { opacity: 0; }
 .card.xmas-busy .xmas-snow b,
 .card.xmas-busy .xmas-lights b,
-.card:has(.dice-row.rolling) .xmas-snow b { animation-play-state: paused; }
+.card:has(.dice-row.rolling .dice-pedestal:not(.landed)) .xmas-snow b { animation-play-state: paused; }
 
 /* ---------- dice: gold rim, red pips, a snowflake for the 1 ---------- */
 .card .face {
@@ -243,7 +246,6 @@ h1#title {
 .tension-veil { background: radial-gradient(ellipse at center, transparent 38%, rgba(18,0,4,calc(0.3 + var(--tense) * 0.45)) 100%); }
 .card.tense .stage-label { color: #fff0bf; text-shadow: 0 0 12px rgba(255,200,90,0.9); }
 .card.tense .xmas-snow b { animation-duration: 11s; }
-.card.tense .xmas-snow b + b { animation-duration: 17s; }
 .card.tense .xmas-lights b { animation-duration: 0.9s; }
 .card.tense .xmas-lights b + b { animation-delay: -0.45s; }
 
@@ -254,3 +256,42 @@ h1#title {
   .over-stage { height: 1160px; }
   .final-area .grand-card { width: 470px; min-height: 560px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 }
+
+/* ========== final screen: the grand prize card in wine red and gold ========== */
+.grand-card {
+  background: radial-gradient(120% 90% at 50% 18%, #a30f29 0%, #7a0014 55%, #50000a 100%);
+  animation: none;
+  box-shadow:
+    inset 0 0 0 2px rgba(255,227,168,0.5),
+    inset 0 0 40px rgba(0,0,0,0.35),
+    0 0 0 5px #e9c27a,
+    0 0 0 9px #6e0312,
+    0 0 0 11px #e9c27a,
+    0 0 60px rgba(255,200,90,0.35),
+    0 20px 50px rgba(0,0,0,0.5);
+}
+.grand-wins { color: #ffe3a8; text-shadow: 0 2px 4px rgba(0,0,0,0.45); }
+/* the prize name is gold, whatever its editor colour: a coloured name would sink into the red card */
+.grand-prize {
+  background: linear-gradient(90deg, #fff4d0, #f2c86a, #fff0c0, #d9a440, #fff4d0);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #4a0009) drop-shadow(0 5px 10px rgba(0,0,0,0.5));
+}
+
+/* the end screen's banner line and Play Again button in wine red and gold, to match the card */
+#overMessage.win {
+  background: linear-gradient(180deg, #a30f29, #6e0012);
+  color: #fff3cf;
+  box-shadow: inset 0 0 0 2px #e9c27a, 0 4px 14px rgba(0,0,0,0.4);
+}
+#overMessage.win .en { color: #f2d28a; }
+#restartBtn {
+  background: linear-gradient(180deg, #a30f29, #6e0012);
+  border-color: #e9c27a;
+  color: #fff3cf;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+}
+#restartBtn .en { color: #f2d28a; }

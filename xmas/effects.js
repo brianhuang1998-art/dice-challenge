@@ -7,24 +7,23 @@
     const box = el('div', 'xmas-snow');
     box.setAttribute('aria-hidden', 'true');
     box.style.setProperty('--h', `${height}px`);
-    for (let sheet = 0; sheet < 2; sheet++) {
-      const layer = el('b');
-      for (let n = 0; n < flakes / 2; n++) {
-        const size = rand(3, 8);
-        const left = rand(0, 100);
-        const top = rand(0, height);
-        const opacity = rand(0.35, 0.85);
-        for (const copy of [0, 1]) {
-          const f = el('i');
-          Object.assign(f.style, {
-            left: `${left}%`, top: `${top + copy * height}px`,
-            width: `${size}px`, height: `${size}px`, opacity,
-          });
-          layer.append(f);
-        }
+    // one sheet: every moving layer costs the graphics card a full-size picture each frame
+    const layer = el('b');
+    for (let n = 0; n < flakes; n++) {
+      const size = rand(3, 8);
+      const left = rand(0, 100);
+      const top = rand(0, height);
+      const opacity = rand(0.3, 0.85);
+      for (const copy of [0, 1]) {
+        const f = el('i');
+        Object.assign(f.style, {
+          left: `${left}%`, top: `${top + copy * height}px`,
+          width: `${size}px`, height: `${size}px`, opacity,
+        });
+        layer.append(f);
       }
-      box.append(layer);
     }
+    box.append(layer);
     return box;
   }
 
@@ -117,11 +116,21 @@
   card.append(lights(5, 4));
   document.getElementById('overArea').prepend(snow(40, Math.max(innerHeight, 1400)));
 
-  // hold the decorations still while a die is dragged
+  // While a die is dragged, and while it keeps spinning after release, the snow fades out and the lights
+  // hold still, so the graphics card only has the dice to redraw (theme.css).
+  const SPIN_AFTER_RELEASE_MS = 1500;
+  let busyTimer = null;
   for (const die of document.querySelectorAll('.dice-pedestal')) {
-    die.addEventListener('pointerdown', () => card.classList.add('xmas-busy'));
+    die.addEventListener('pointerdown', () => {
+      clearTimeout(busyTimer);
+      card.classList.add('xmas-busy');
+    });
   }
   for (const type of ['pointerup', 'pointercancel']) {
-    window.addEventListener(type, () => card.classList.remove('xmas-busy'), true);
+    window.addEventListener(type, () => {
+      if (!card.classList.contains('xmas-busy')) return;
+      clearTimeout(busyTimer);
+      busyTimer = setTimeout(() => card.classList.remove('xmas-busy'), SPIN_AFTER_RELEASE_MS);
+    }, true);
   }
 })();
