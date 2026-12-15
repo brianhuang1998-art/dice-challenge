@@ -1,179 +1,164 @@
 """Builds xmas/girl-dice.png and xmas/girl-cheer.png: the original art with a Santa hat.
 
-The page fades these pictures with a CSS radial mask. It is baked into the art here,
-before the hat is added, so the hat stays solid. Run from the project folder:
-    python3 xmas/make_hats.py
+Run from the project folder:
+    python3 xmas/make_hats.py            # writes into xmas/
+    python3 xmas/make_hats.py some/dir   # writes into some/dir, to look at first
 
-The hat is drawn as SVG and rendered with headless Chrome: velvet cloth with soft light and creases,
-a fluffy fur brim built from overlapping tufts, a pompom, and a soft shadow cast on the hair.
+Both girls wear the same hat: a floppy, cel-shaded one drawn as SVG (rendered with headless Chrome) in girl-dice's
+pixel coordinates, then fitted to each head. Locks of the girl's own hair are pasted back over the fur.
+The page's radial edge fade is baked into the art here, before the hat is added, so the hat stays solid.
 """
-import math, pathlib, random, re, subprocess, tempfile
-from PIL import Image, ImageChops
-
+import math, pathlib, random, subprocess, sys, tempfile
+from PIL import Image, ImageChops, ImageDraw
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'xmas')
 
-# Each hat is drawn in the picture's own pixel coordinates.
-#   cone: the red cloth; fold: the darker half in shade; light: where the light catches the cloth;
-#   creases: folds in the cloth; brim: centre line of the white fur; pom: pompom (x, y, radius)
+# pad: pixels added above the picture to make room for the hat. If it changes, also change HAT_PAD in effects.js
+#   (girl-dice: the hand-held die) or CHEER_PAD in prize-xmas.html (girl-cheer: the speech bubble).
+# fit: (x, y, scale x, scale y) taking the hat's coordinates to the picture's; a negative scale x mirrors the hat
+# drop: how much longer the hanging tip is, in hat coordinates
+# front: outline in the original picture of something that stays in front of the hat
 HATS = {
-    # Both brims follow the top of the head: from one side of the hairline, over the crown, to the other.
-    # girl-dice: upright cone, drawn at full size and then scaled by `scale` around the middle of the brim
-    # and moved by `shift`. Its tip is above the original picture, so the canvas grows upward by `pad`
-    # pixels (effects.js moves the hand-held die by the same amount).
-    'girl-dice': dict(
-        pad=340, scale=0.86, anchor=(541, 200), shift=(-50, -30),
-        cone='M228 190 C270 40 440 -150 530 -292 C542 -308 566 -306 574 -290 C650 -150 810 30 868 196 C720 36 350 66 228 190 Z',
-        fold='M552 -296 C640 -150 800 30 862 192 C760 120 640 98 560 92 C580 -40 575 -170 552 -296 Z',
-        light='M508 -214 C462 -120 384 -14 318 96',
-        creases=['M548 -250 C566 -120 628 20 716 150', 'M522 -236 C498 -110 438 6 372 120', 'M536 -150 C560 -40 600 40 640 100'],
-        brim='M205 198 C350 60 720 30 878 205', width=100, pom=(552, -296, 56)),
-    # girl-cheer: no room above her head, so the tip folds over to the right
-    'girl-cheer': dict(
-        pad=0, scale=1, anchor=(0, 0), shift=(0, 0),
-        cone='M140 140 C150 52 240 6 340 10 C450 14 540 66 566 168 C570 204 548 218 536 192 C516 146 490 126 462 134 C360 92 245 94 140 140 Z',
-        fold='M350 28 C430 40 494 78 520 146 C482 98 420 76 350 66 Z',
-        light='M170 112 C205 66 262 34 326 28',
-        creases=['M300 26 C326 50 336 84 328 112', 'M420 34 C446 62 452 98 442 126', 'M214 70 C226 92 228 112 222 128'],
-        brim='M138 146 C225 82 360 76 472 140', width=52, pom=(516, 226, 38)),
+    'girl-dice':  dict(pad=340, fit=(0, 0, 1, 1), drop=0, front=[]),
+    'girl-cheer': dict(pad=160, fit=(342 + 520 * .63, 38, -.63, .68), drop=120,
+                       front=[(145, 167), (165, 219), (215, 241), (167, 274), (142, 309), (120, 271), (77, 246), (119, 218)]),
 }
+LINE = '#5a0a26'
 
-
-def cubic(pts, t):
-    (x0, y0), (x1, y1), (x2, y2), (x3, y3) = pts
+def cubic(p, t):
     u = 1 - t
-    x = u**3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t**3 * x3
-    y = u**3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t**3 * y3
-    dx = 3 * u * u * (x1 - x0) + 6 * u * t * (x2 - x1) + 3 * t * t * (x3 - x2)
-    dy = 3 * u * u * (y1 - y0) + 6 * u * t * (y2 - y1) + 3 * t * t * (y3 - y2)
-    return x, y, dx, dy
+    f = lambda i: u**3*p[0][i] + 3*u*u*t*p[1][i] + 3*u*t*t*p[2][i] + t**3*p[3][i]
+    d = lambda i: 3*u*u*(p[1][i]-p[0][i]) + 6*u*t*(p[2][i]-p[1][i]) + 3*t*t*(p[3][i]-p[2][i])
+    return f(0), f(1), d(0), d(1)
 
+BRIM = [(198, 172), (320, 5), (690, -20), (872, 232)]
+def half(t):  # thick in the middle, thinner where it wraps behind the head
+    return 27 + 31 * math.sin(math.pi * t) ** .6
 
-def fur(brim, bw, rng):
-    """Tufts along the brim's centre line: shade, body, highlight, a fluffy edge and loose hairs."""
-    n = [float(v) for v in re.findall(r'-?\d+\.?\d*', brim)]
-    pts = [(n[0], n[1]), (n[2], n[3]), (n[4], n[5]), (n[6], n[7])]
-    length = sum(math.dist(cubic(pts, i / 200)[:2], cubic(pts, (i + 1) / 200)[:2]) for i in range(200))
-    count = int(length / (bw * 0.15)) + 1
-    shade, body, light, edge_hi, edge_lo, hairs = [], [], [], [], [], []
-    for i in range(count + 1):
-        t = i / count
-        x, y, dx, dy = cubic(pts, t)
-        d = math.hypot(dx, dy)
-        ux, uy = dy / d, -dx / d                      # unit vector pointing up, away from the head
-        r = bw / 2 * (0.86 + 0.14 * math.sin(math.pi * t))
-        shade.append(f'<circle cx="{x - ux * r * .1:.1f}" cy="{y - uy * r * .1:.1f}" r="{r * 1.02:.1f}" fill="#c9aab8"/>')
-        body.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r * .93:.1f}" fill="#f2e4ea"/>')
-        light.append(f'<circle cx="{x + ux * r * .3:.1f}" cy="{y + uy * r * .3:.1f}" r="{r * .6:.1f}" fill="#fff" opacity=".9"/>')
-        for side in (1, -1):
-            for _ in range(2):
-                s = rng.uniform(.8, 1.02) * side
-                al = rng.uniform(-.5, .5) * r * .5
-                cx, cy = x + ux * s * r + dx / d * al, y + uy * s * r + dy / d * al
-                rr = r * rng.uniform(.26, .42)
-                (edge_hi if side == 1 else edge_lo).append(
-                    f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{rr:.1f}" fill="{"#f8eef2" if side == 1 else "#dcc3cf"}"/>')
-            for _ in range(3):
-                s = side * r * rng.uniform(.8, 1.0)
-                al = rng.uniform(-.6, .6) * r * .5
-                x0, y0 = x + ux * s + dx / d * al, y + uy * s + dy / d * al
-                a = math.atan2(uy * side, ux * side) + rng.uniform(-.7, .7)
-                ln = r * rng.uniform(.25, .5)
-                hairs.append(f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x0 + math.cos(a) * ln:.1f}" y2="{y0 + math.sin(a) * ln:.1f}" '
-                             f'stroke="{"#fff" if side == 1 else "#e6d2db"}" stroke-width="2.2" stroke-linecap="round" opacity=".75"/>')
-    return ''.join(shade + edge_lo + body + edge_hi + light + hairs)
+def brim_path():
+    rng = random.Random(5)
+    def edge(side, ts):
+        r = []
+        for t in ts:
+            x, y, dx, dy = cubic(BRIM, t); d = math.hypot(dx, dy)
+            r.append((x + side*dy/d*half(t), y - side*dx/d*half(t)))
+        return r
+    n = 15
+    up = edge(1, [i/n for i in range(n+1)]); lo = edge(-1, [1 - i/n for i in range(n+1)])
+    pts = up + lo + [up[0]]
+    s = f'M{pts[0][0]:.1f} {pts[0][1]:.1f}'
+    for a, b in zip(pts, pts[1:]):
+        dx, dy = b[0]-a[0], b[1]-a[1]; k = rng.uniform(.38, .62)
+        s += f' Q{a[0]+dx/2+dy*k:.1f} {a[1]+dy/2-dx*k:.1f} {b[0]:.1f} {b[1]:.1f}'
+    return s + ' Z'
 
+def puff(cx, cy, r, n=13):
+    rng = random.Random(3)
+    pts = [(cx+math.cos(i/n*2*math.pi)*r, cy+math.sin(i/n*2*math.pi)*r) for i in range(n+1)]
+    s = f'M{pts[0][0]:.1f} {pts[0][1]:.1f}'
+    for a, b in zip(pts, pts[1:]):
+        dx, dy = b[0]-a[0], b[1]-a[1]; k = rng.uniform(.42, .7)
+        s += f' Q{a[0]+dx/2+dy*k:.1f} {a[1]+dy/2-dx*k:.1f} {b[0]:.1f} {b[1]:.1f}'
+    return s + ' Z'
 
-def pompom(px, py, r, rng):
-    parts = [f'<circle cx="{px}" cy="{py}" r="{r + 3}" fill="#c9aab8"/>']
-    for i in range(16):
-        a = i / 16 * 2 * math.pi + rng.uniform(-.15, .15)
-        parts.append(f'<circle cx="{px + math.cos(a) * r * .74:.1f}" cy="{py + math.sin(a) * r * .74:.1f}" r="{r * rng.uniform(.36, .46):.1f}" fill="#eddde4"/>')
-    parts.append(f'<circle cx="{px}" cy="{py}" r="{r * .84}" fill="#f4e8ed"/>')
-    parts.append(f'<circle cx="{px - r * .2}" cy="{py - r * .25}" r="{r * .52}" fill="#fff" opacity=".95"/>')
-    for _ in range(46):
-        a = rng.uniform(0, 2 * math.pi)
-        r0, r1 = r * rng.uniform(.82, .98), r * rng.uniform(1.02, 1.22)
-        parts.append(f'<line x1="{px + math.cos(a) * r0:.1f}" y1="{py + math.sin(a) * r0:.1f}" x2="{px + math.cos(a) * r1:.1f}" y2="{py + math.sin(a) * r1:.1f}" '
-                     f'stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".8"/>')
-    return ''.join(parts)
+def doc(body, W, H, pad, fit, CONE, brim, pom):
+    x, y, sx, sy = fit
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}"><defs>'
+      f'<clipPath id="c"><path d="{CONE}"/></clipPath><clipPath id="b"><path d="{brim}"/></clipPath><clipPath id="p"><path d="{pom}"/></clipPath>'
+      '<filter id="soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="14"/></filter>'
+      f'</defs><g transform="translate({x} {y + pad}) scale({sx} {sy})">{body}</g></svg>')
 
+def shapes(drop):
+    y = 350 + drop
+    if drop:  # a long tip needs its own curves, or it thins to a string: it bells outward and stays wide
+        outer, foot, inner, pom_x = f'C962 60 1000 270 972 {y}', 882, 'C862 340 880 205 848 118', 926
+        dark = f'M812 -5 C880 55 930 210 918 {y+10} L868 {y+10} C868 290 868 140 812 60 C780 25 750 5 705 -5 C750 -25 785 -25 812 -5Z'
+        rim = f'C952 60 988 270 964 {y-5}'
+    else:
+        outer, foot, inner, pom_x = f'C948 70 958 200 934 {y}', 894, 'C898 250 878 165 848 118', 910
+        dark = f'M812 -5 C868 55 896 140 896 {y+10} L860 {y+10} C872 205 862 120 812 60 C780 25 750 5 705 -5 C750 -25 785 -25 812 -5Z'
+        rim = f'C945 70 955 200 932 {y-5}'
+    CONE = f'M218 140 C205 -30 330 -205 530 -222 C690 -236 835 -165 905 -20 {outer} L{foot} {y} {inner} C852 155 856 185 860 215 C690 30 370 10 218 140 Z'
+    brim, pom = brim_path(), puff(pom_x, 330 + drop, 48)
+    cloth = f'''<g transform="translate(0 120) scale(1 .93) translate(0 -120)"><path d="{CONE}" fill="#e3263f"/>
+<g clip-path="url(#c)">
+ <path d="M640 -235 C790 -200 900 -90 975 40 L1010 {370+drop} L880 {370+drop} C905 190 890 80 815 0 C760 -60 700 -110 600 -130 C640 -160 655 -195 640 -235Z" fill="#b01034"/>
+ <path d="{dark}" fill="#790a2d"/>
+ <path d="M205 150 C380 25 680 35 870 220 L880 130 C690 -55 380 -70 215 75Z" fill="#a80f32"/>
+ <path d="M455 -75 C520 -105 600 -110 675 -88 C600 -78 540 -58 490 -25 C485 -45 472 -62 455 -75Z" fill="#a80f32"/>
+ <path d="M300 -5 C335 -45 385 -70 430 -76 C390 -45 355 -10 335 35 C326 18 314 5 300 -5Z" fill="#b01034"/>
+ <path d="M262 30 C285 -80 370 -160 485 -185 C390 -135 320 -60 298 30 C286 22 274 22 262 30Z" fill="#ff6274"/>
+ <path d="M520 -196 C585 -205 640 -195 690 -172 C630 -180 575 -178 528 -168Z" fill="#ff6274"/>
+</g>
+<path d="M600 -130 C690 -115 770 -70 828 15" fill="none" stroke="{LINE}" stroke-width="4" stroke-linecap="round"/>
+<path d="M490 -25 C540 -60 605 -82 680 -88" fill="none" stroke="{LINE}" stroke-width="3" stroke-linecap="round"/>
+<path d="M335 35 C355 -10 390 -48 432 -76" fill="none" stroke="{LINE}" stroke-width="3" stroke-linecap="round"/>
+<path d="{CONE}" fill="none" stroke="{LINE}" stroke-width="5" stroke-linejoin="round"/>
+<g clip-path="url(#c)"><path d="M690 -207 C800 -170 870 -100 905 -20 {rim}" fill="none" stroke="#ff8fb6" stroke-width="9" stroke-linecap="round"/></g></g>'''
 
-def svg(w, h, hat, shadow_only=False):
-    bw, (px, py, r), pad = hat['width'], hat['pom'], hat['pad']
-    k, (ax, ay), (dx, dy) = hat['scale'], hat['anchor'], hat['shift']
-    rng = random.Random(7)
-    head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h + pad}" viewBox="0 0 {w} {h + pad}">'
-            f'<defs>'
-            f'<linearGradient id="cloth" x1="0" y1="0" x2="1" y2="0.35">'
-            f'<stop offset="0" stop-color="#ff5468"/><stop offset=".3" stop-color="#ec2140"/>'
-            f'<stop offset=".65" stop-color="#cf1331"/><stop offset="1" stop-color="#a30a22"/></linearGradient>'
-            f'<linearGradient id="rim" x1="0" y1="0" x2="1" y2="0.3">'
-            f'<stop offset="0" stop-color="#ffa3ae"/><stop offset=".45" stop-color="#d4142f"/><stop offset="1" stop-color="#5a0312"/></linearGradient>'
-            f'<clipPath id="coneClip"><path d="{hat["cone"]}"/></clipPath>'
-            f'<filter id="fur" x="-20%" y="-30%" width="140%" height="160%">'
-            f'<feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves="2" seed="4"/>'
-            f'<feDisplacementMap in="SourceGraphic" scale="{bw * .14:.1f}" xChannelSelector="R" yChannelSelector="G"/></filter>'
-            f'<filter id="velvet" x="0" y="0" width="100%" height="100%">'
-            f'<feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="9"/>'
-            f'<feColorMatrix type="matrix" values="0 0 0 0 .2  0 0 0 0 0  0 0 0 0 .05  0 0 0 .9 -.28"/></filter>'
-            f'<filter id="soft{int(bw)}" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="{bw * .16:.1f}"/></filter>'
-            f'<filter id="blur12" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="12"/></filter>'
-            f'<filter id="blur6" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>'
-            f'<filter id="blur1" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="1.1"/></filter>'
-            f'</defs>'
-            f'<g transform="translate(0 {pad}) translate({dx} {dy}) translate({ax} {ay}) scale({k}) translate({-ax} {-ay})">')
-    if shadow_only:
-        # shade cast by the brim on the hair (the page clips it to the girl)
-        return (head + f'<path d="{hat["brim"]}" fill="none" stroke="#25051a" stroke-width="{bw * 1.05}" stroke-linecap="round" '
-                f'transform="translate(0 {bw * .3})" filter="url(#soft{int(bw)})" opacity=".55"/></g></svg>')
-    cloth = (
-        f'<path d="{hat["cone"]}" fill="url(#cloth)"/>'
-        f'<g clip-path="url(#coneClip)">'
-        f'<path d="{hat["fold"]}" fill="#7d0519" filter="url(#blur6)" opacity=".34"/>'
-        f'<path d="{hat["light"]}" fill="none" stroke="#ff9aa6" stroke-width="{bw * .34:.0f}" stroke-linecap="round" filter="url(#blur12)" opacity=".6"/>'
-        + ''.join(f'<path d="{c}" fill="none" stroke="#5c0214" stroke-width="5" stroke-linecap="round" filter="url(#blur1)" opacity=".42"/>' for c in hat['creases'])
-        + f'<path d="{hat["brim"]}" fill="none" stroke="#6e0414" stroke-width="{bw * .9:.0f}" transform="translate(0 {-bw * .34:.0f})" filter="url(#blur12)" opacity=".5"/>'
-        f'<rect x="-200" y="-700" width="{w + 400}" height="{h + 1200}" filter="url(#velvet)" opacity=".3"/>'
-        f'</g>'
-        f'<path d="{hat["cone"]}" fill="none" stroke="url(#rim)" stroke-width="4" stroke-linejoin="round"/>'
-    )
-    trim = f'<g filter="url(#fur)">{fur(hat["brim"], bw, rng)}{pompom(px, py, r, rng)}</g>'
-    return head + cloth + trim + '</g></svg>'
+    fur = f'''<path d="{brim}" fill="#fff8fb"/>
+<g clip-path="url(#b)">
+ <path d="M150 205 C195 165 215 160 250 135 Q275 150 295 105 Q330 125 355 88 Q390 112 425 80 Q460 108 500 80 Q540 112 578 92 Q615 128 655 112 Q690 150 725 145 Q755 185 795 185 Q820 225 900 240 L920 330 L130 330Z" fill="#e6cbe9"/>
+ <path d="M160 230 C330 75 700 55 900 280 L920 340 L130 340Z" fill="#cda6d6"/>
+ <path d="M330 30 q22 -20 42 -5 M520 2 q25 -16 46 2 M690 62 q26 -6 40 18" fill="none" stroke="#e6cbe9" stroke-width="7" stroke-linecap="round"/>
+</g>
+<path d="{brim}" fill="none" stroke="#86456f" stroke-width="3.6" stroke-linejoin="round"/>
+<path d="{pom}" fill="#fff8fb"/>
+<g clip-path="url(#p)"><path d="M850 {340+drop} Q875 {365+drop} 900 {345+drop} Q925 {368+drop} 945 {335+drop} Q960 {330+drop} 975 {310+drop} L980 {400+drop} L840 {400+drop}Z" fill="#e6cbe9"/><path d="M860 {372+drop} Q915 {395+drop} 970 {350+drop} L980 {410+drop} L850 {410+drop}Z" fill="#cda6d6"/></g>
+<path d="{pom}" fill="none" stroke="#86456f" stroke-width="3.6" stroke-linejoin="round"/>'''
 
+    shadow = f'''<g filter="url(#soft)" opacity=".34"><path d="M205 215 C330 55 690 30 865 275" fill="none" stroke="#3b0830" stroke-width="84" stroke-linecap="round"/><circle cx="890" cy="{355+drop}" r="48" fill="#3b0830"/></g>'''
+
+    return CONE, brim, pom, cloth, fur, shadow
+
+def render(tmp, name, text, W, H):
+    p = tmp / f'{name}.svg'; p.write_text(text)
+    subprocess.run([CHROME, '--headless=new', f'--user-data-dir={tmp}/chrome', '--hide-scrollbars', '--default-background-color=00000000',
+                    f'--window-size={W},{H}', f'--screenshot={tmp}/{name}.png', p.as_uri()], check=True, capture_output=True, timeout=90)
+    return Image.open(tmp / f'{name}.png').convert('RGBA').crop((0, 0, W, H))
 
 def edge_fade(w, h):
-    """The page's radial-gradient(closest-side, #000 72%, transparent 100%) as an alpha channel."""
-    n = 400
-    m = Image.new('L', (n, n))
-    m.putdata([round(255 * min(1, max(0, (1 - math.hypot((x + .5) / n * 2 - 1, (y + .5) / n * 2 - 1)) / 0.28)))
-               for y in range(n) for x in range(n)])
+    n = 400; m = Image.new('L', (n, n))
+    m.putdata([round(255 * min(1, max(0, (1 - math.hypot((x+.5)/n*2-1, (y+.5)/n*2-1)) / 0.28))) for y in range(n) for x in range(n)])
     return m.resize((w, h), Image.LANCZOS)
 
+# locks of her own hair lying over the fur: (root left, root right, tip)
+LOCKS = [((196,235),(246,215),(243,128)), ((240,215),(272,196),(292,118)),
+         ((418,150),(458,148),(428,76)), ((452,150),(482,150),(470,92)),
+         ((760,250),(800,265),(762,150)), ((795,270),(850,300),(818,166)), ((842,300),(880,310),(862,205))]
+def lock_mask(W, H, pad, fit):
+    fx, fy, sx, sy = fit
+    s = 3; m = Image.new('L', (W*s, H*s), 0); d = ImageDraw.Draw(m)
+    for a, b, c in LOCKS:
+        def q(p0, p1, bend):
+            mx, my = (p0[0]+p1[0])/2 + bend, (p0[1]+p1[1])/2
+            return [((1-t)**2*p0[0]+2*(1-t)*t*mx+t*t*p1[0], (1-t)**2*p0[1]+2*(1-t)*t*my+t*t*p1[1]) for t in [i/20 for i in range(21)]]
+        bend = -9 if c[0] < 500 else 9
+        poly = q(a, c, bend) + q(c, b, bend)
+        d.polygon([((fx+x*sx)*s, (fy+y*sy+pad)*s) for x, y in poly], fill=255)
+    return m.resize((W, H), Image.LANCZOS)
 
-def render(tmp, name, text, w, h):
-    path = tmp / f'{name}.svg'
-    path.write_text(text)
-    subprocess.run([CHROME, '--headless=new', f'--user-data-dir={tmp}/chrome', '--hide-scrollbars',
-                    '--default-background-color=00000000', f'--window-size={w},{h}',
-                    f'--screenshot={tmp}/{name}.png', path.as_uri()],
-                   check=True, capture_output=True, timeout=90)
-    return Image.open(tmp / f'{name}.png').convert('RGBA').crop((0, 0, w, h))
-
-
-with tempfile.TemporaryDirectory() as tmp:
-    tmp = pathlib.Path(tmp)
+with tempfile.TemporaryDirectory() as t:
+    t = pathlib.Path(t)
     for name, hat in HATS.items():
-        girl = Image.open(f'base/{name}.png').convert('RGBA')
-        w, h = girl.size
-        girl.putalpha(ImageChops.multiply(girl.getchannel('A'), edge_fade(w, h)))
-        pad = hat['pad']
-        if pad:
-            tall = Image.new('RGBA', (w, h + pad), (0, 0, 0, 0))
-            tall.paste(girl, (0, pad))
-            girl = tall
-        shadow = render(tmp, name + '-shadow', svg(w, h, hat, shadow_only=True), w, h + pad)
-        shadow.putalpha(ImageChops.multiply(shadow.getchannel('A'), girl.getchannel('A')))  # only on her
-        girl.alpha_composite(shadow)
-        girl.alpha_composite(render(tmp, name, svg(w, h, hat), w, h + pad))
-        girl.save(f'xmas/{name}.png', optimize=True)
-        print('wrote', f'xmas/{name}.png', girl.size)
+        pad, fit = hat['pad'], hat['fit']
+        CONE, brim, pom, cloth, fur, shadow = shapes(hat['drop'])
+        src = Image.open(f'base/{name}.png').convert('RGBA')
+        W, H0 = src.size; H = H0 + pad
+        faded = src.copy(); faded.putalpha(ImageChops.multiply(src.getchannel('A'), edge_fade(W, H0)))
+        girl = Image.new('RGBA', (W, H)); girl.paste(faded, (0, pad))
+        sh = render(t, name + '-shadow', doc(shadow, W, H, pad, fit, CONE, brim, pom), W, H)
+        sh.putalpha(ImageChops.multiply(sh.getchannel('A'), girl.getchannel('A')))  # only on her
+        hair = Image.new('RGBA', (W, H)); hair.paste(src, (0, pad))
+        hair.putalpha(ImageChops.multiply(lock_mask(W, H, pad, fit), hair.getchannel('A')))
+        girl.alpha_composite(sh)
+        girl.alpha_composite(render(t, name, doc(cloth + fur, W, H, pad, fit, CONE, brim, pom), W, H))
+        girl.alpha_composite(hair)
+        if hat['front']:
+            m = Image.new('L', (W * 3, H * 3))
+            ImageDraw.Draw(m).polygon([(x * 3, (y + pad) * 3) for x, y in hat['front']], fill=255)
+            top = Image.new('RGBA', (W, H)); top.paste(src, (0, pad))
+            top.putalpha(ImageChops.multiply(m.resize((W, H), Image.LANCZOS), top.getchannel('A')))
+            girl.alpha_composite(top)
+        girl.save(out / f'{name}.png', optimize=True)
+        print('wrote', out / f'{name}.png', girl.size)

@@ -111,6 +111,36 @@
     try { baseCashOut(); } finally { lighterRain = false; }
   };
 
+  // The current stage's win chance, shown at the end of the stage line. It can be turned off in the editor;
+  // the choice has its own storage key, because the base page shares this origin and its settings.
+  const RATE_KEY = 'diceGameXmasShowRate.v1';
+  let showRate = true;
+  try { showRate = localStorage.getItem(RATE_KEY) !== '0'; } catch (e) {}
+  const baseStageLabel = updateStageLabel;
+  updateStageLabel = function () {
+    baseStageLabel();
+    if (!showRate) return;
+    const pill = el('span', 'win-rate');
+    pill.textContent = `🎯 ${ladder[stage - 1].rate}%`;
+    stageLabel.append(pill);
+  };
+  updateStageLabel();
+
+  const rateLabel = el('label');
+  rateLabel.innerHTML = `📊 확률 표시 <span class="en">Win %</span>
+    <select><option value="1">켜기 · On</option><option value="0">끄기 · Off</option></select>`;
+  const rateSelect = rateLabel.querySelector('select');
+  setOdds.before(el('i', 'set-break'));  // the odds and this switch share a line of their own
+  setOdds.before(rateLabel);
+  editBtn.addEventListener('click', () => { rateSelect.value = showRate ? '1' : '0'; });
+  document.getElementById('resetPrizes').addEventListener('click', () => { rateSelect.value = '1'; });
+  editorForm.addEventListener('submit', (e) => {  // runs after the base handler, which blocks an invalid save
+    if (e.defaultPrevented) return;
+    showRate = rateSelect.value === '1';
+    try { localStorage.setItem(RATE_KEY, rateSelect.value); } catch (err) {}
+    updateStageLabel();
+  });
+
   const card = document.getElementById('card');
   card.prepend(snow(34, 1240));  // first child: the characters stand in front of the flakes
   card.append(lights(5, 4));

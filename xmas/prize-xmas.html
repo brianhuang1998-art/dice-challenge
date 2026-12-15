@@ -10,8 +10,8 @@
 <link rel="apple-touch-icon" href="xmas/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="xmas/girl-dice.png">
-<link rel="preload" as="image" href="xmas/girl-cheer.png">
+<link rel="preload" as="image" href="xmas/girl-dice.png?v=2">
+<link rel="preload" as="image" href="xmas/girl-cheer.png?v=4">
 <style>
   :root {
     --bg: #ffd6e8;
@@ -1403,8 +1403,8 @@
 <body>
   <div class="layout" id="layout">
   <div class="card" id="card">
-    <img class="bg-girl dice" src="xmas/girl-dice.png" width="968" height="1212" fetchpriority="high" alt="">
-    <img class="bg-girl cheer" src="xmas/girl-cheer.png" width="616" height="804" fetchpriority="high" alt="">
+    <img class="bg-girl dice" src="xmas/girl-dice.png?v=2" width="968" height="1212" fetchpriority="high" alt="">
+    <img class="bg-girl cheer" src="xmas/girl-cheer.png?v=4" width="616" height="964" fetchpriority="high" alt="">
     <div class="girl-bubble" id="girlBubble" role="status" hidden></div>
     <img class="bg-girl bite" src="base/girl-bite.png?v=2" width="594" height="596" fetchpriority="high" alt="">
     <div class="hand-die" id="handDie" aria-hidden="true"></div>
@@ -2223,7 +2223,8 @@
     if (girlBubble.hidden || !cheerGirl.offsetWidth) return;
     const edge = 12;
     girlBubble.style.right = `${edge}px`;
-    girlBubble.style.bottom = `${card.offsetHeight - cheerGirl.offsetTop - cheerGirl.offsetHeight * 0.28}px`;
+    const CHEER_PAD = 160, face = (CHEER_PAD + 0.28 * 804) / (CHEER_PAD + 804);  // the picture has CHEER_PAD px of hat room on top
+    girlBubble.style.bottom = `${card.offsetHeight - cheerGirl.offsetTop - cheerGirl.offsetHeight * face}px`;
     fitBubble(edge);
     const left = card.offsetWidth - edge - girlBubble.offsetWidth;
     const faceX = cheerGirl.offsetLeft + cheerGirl.offsetWidth * 0.5;
