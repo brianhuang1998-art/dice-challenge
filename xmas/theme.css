@@ -176,8 +176,7 @@ h1#title {
 /* the dice get the whole frame budget while they are dragged or rolling */
 .card.xmas-busy .xmas-snow b,
 .card.xmas-busy .xmas-lights b,
-.card:has(.dice-row.rolling) .xmas-snow b,
-.card:has(.dice-row.rolling) .xmas-lights b { animation-play-state: paused; }
+.card:has(.dice-row.rolling) .xmas-snow b { animation-play-state: paused; }
 
 /* ---------- dice: gold rim, red pips, a snowflake for the 1 ---------- */
 .card .face {
@@ -211,5 +210,46 @@ h1#title {
 
 /* portrait: the speech bubble is smaller and sits higher, so it does not cover the hat */
 @media (max-aspect-ratio: 1/1) {
-  .card > #girlBubble { translate: 0 -46px; font-size: 1.7rem; padding: 8px 18px; }
+  .card > #girlBubble { translate: 0 -58px; font-size: 1.55rem; padding: 7px 16px; }
+}
+
+/* ========== tension stages (the last ones before the grand prize) ========== */
+/* The base glow is red-orange: on a red theme it all but disappears. Here it is a gold glow that beats
+   with the dice. The beat animates opacity only; the glow itself is painted once. */
+.card.tense {
+  animation: none;
+  border-color: color-mix(in srgb, #fff3c4 calc(var(--tense) * 100%), #e9c27a);
+  box-shadow:
+    0 0 0 6px rgba(255,245,246,0.28),
+    0 0 calc(10px + var(--tense) * 30px) 4px rgba(255,200,90,calc(0.25 + var(--tense) * 0.35)),
+    0 14px 34px rgba(0,0,0,0.45);
+}
+.card.tense.tense-rolling { animation: cardBeat 0.85s ease-in-out infinite; }
+.card.tense::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 calc(26px + var(--tense) * 46px) calc(2px + var(--tense) * 10px) rgba(255,208,110,calc(0.35 + var(--tense) * 0.4));
+  will-change: opacity;
+  animation: xmasPulse 1.8s ease-in-out infinite;
+}
+.card.tense.tense-rolling::after { animation-duration: 0.85s; }
+@keyframes xmasPulse { 50% { opacity: 0.3; } }
+/* the edge darkening has to be near-black to show on red */
+.tension-veil { background: radial-gradient(ellipse at center, transparent 38%, rgba(18,0,4,calc(0.3 + var(--tense) * 0.45)) 100%); }
+.card.tense .stage-label { color: #fff0bf; text-shadow: 0 0 12px rgba(255,200,90,0.9); }
+.card.tense .xmas-snow b { animation-duration: 11s; }
+.card.tense .xmas-snow b + b { animation-duration: 17s; }
+.card.tense .xmas-lights b { animation-duration: 0.9s; }
+.card.tense .xmas-lights b + b { animation-delay: -0.45s; }
+
+/* ========== final screen, portrait: a bigger card inside the frame of win pictures ========== */
+/* 30 pictures of 90px need a frame of 7 columns x 10 rows, so the stage is taller than the base page's 1000px.
+   The card keeps its width, so the prize name keeps its size. */
+@media (max-aspect-ratio: 1/1) {
+  .over-stage { height: 1160px; }
+  .final-area .grand-card { width: 470px; min-height: 560px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 }

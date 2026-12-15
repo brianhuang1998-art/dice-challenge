@@ -50,6 +50,55 @@
     return box;
   }
 
+  // The left girl's picture is 300px taller than the original (room for the upright hat), so the die in
+  // her hand sits lower in the picture, as a fraction of its height. Keep in step with make_hats.py.
+  const HAT_PAD = 300, ORIGINAL_HEIGHT = 872;
+  HAND_DIE.y = (HAND_DIE.y * ORIGINAL_HEIGHT + HAT_PAD) / (ORIGINAL_HEIGHT + HAT_PAD);
+  placeHandDie();
+
+  // Final screen, portrait: the win pictures form a rectangular frame around the card, as many columns
+  // and rows as fit. The ring layout of the base page tops out near 54px for 30 pictures; the frame holds 90px
+  // ones (needs the taller stage set in theme.css). Landscape keeps the ring.
+  const ringLayout = placeAroundCard;
+  placeAroundCard = function (imgs, w, h, cardW, cardH) {
+    if (!matchMedia('(max-aspect-ratio: 1/1)').matches) return ringLayout(imgs, w, h, cardW, cardH);
+    const FRAME_PICTURE = 90;  // the size asked for; a bigger frame would only add space between pictures
+    const n = imgs.length, gap = 8, room = 14;  // least gap between pictures / between the card and the frame
+    let best = null;
+    for (let nx = 2; nx <= 14; nx++) {
+      for (let ny = 2; ny <= 14; ny++) {
+        const slots = 2 * nx + 2 * ny - 4;
+        if (slots < n) continue;
+        const size = Math.floor(Math.min((w - (nx - 1) * gap) / nx, (h - (ny - 1) * gap) / ny, FRAME_PICTURE));
+        if (size < 40) continue;
+        if (w - 2 * (size + gap) < cardW + 2 * room || h - 2 * (size + gap) < cardH + 2 * room) continue;  // the card must fit inside
+        if (!best || size > best.size || (size === best.size && slots < best.slots)) best = { nx, ny, size, slots };
+      }
+    }
+    if (!best) return ringLayout(imgs, w, h, cardW, cardH);
+    const { nx, ny, size, slots } = best;
+    const stepX = (w - size) / (nx - 1), stepY = (h - size) / (ny - 1);  // spread to the box edges
+    const at = (c, r) => [(c - (nx - 1) / 2) * stepX, (r - (ny - 1) / 2) * stepY];
+    const ring = [];  // clockwise from the top-left corner
+    for (let c = 0; c < nx; c++) ring.push(at(c, 0));
+    for (let r = 1; r < ny; r++) ring.push(at(nx - 1, r));
+    for (let c = nx - 2; c >= 0; c--) ring.push(at(c, ny - 1));
+    for (let r = ny - 2; r >= 1; r--) ring.push(at(0, r));
+    const start = Math.floor(nx / 2);  // the pop-in begins at the top centre
+    const centres = Array.from({ length: n }, (_, i) => ring[(start + Math.floor(i * slots / n)) % slots]);
+    putOnRing(imgs, centres, size, w, h);
+  };
+
+  // The prize rain (cash out and clearing every stage) falls as Christmas things instead of hearts and crowns.
+  // The base page builds the rain; this only swaps the symbols on the pieces it just made.
+  const XMAS_RAIN = ['🎁', '❄️', '🎄', '⭐', '🔔', '🎅', '🦌', '⛄', '🧦', '🍬'];
+  const baseRain = heartRain;
+  heartRain = function () {
+    baseRain();
+    const pieces = [...document.querySelectorAll('.heart-rain:last-of-type span')];
+    pieces.forEach((piece, i) => { piece.textContent = XMAS_RAIN[i % XMAS_RAIN.length]; });
+  };
+
   const card = document.getElementById('card');
   card.prepend(snow(34, 1240));  // first child: the characters stand in front of the flakes
   card.append(lights(5, 4));
