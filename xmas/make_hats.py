@@ -57,7 +57,7 @@ def edge_fade(w, h):
 with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)
     for name, hat in HATS.items():
-        girl = Image.open(f'{name}.png').convert('RGBA')
+        girl = Image.open(f'base/{name}.png').convert('RGBA')
         w, h = girl.size
         girl.putalpha(ImageChops.multiply(girl.getchannel('A'), edge_fade(w, h)))
         (tmp / f'{name}.svg').write_text(svg(w, h, hat))
