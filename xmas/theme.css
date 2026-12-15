@@ -186,11 +186,12 @@ h1#title {
 .card .face {
   background: radial-gradient(120% 120% at 30% 25%, #ffffff 0%, #fffaf7 50%, #f4e3e2 100%);
   box-shadow:
-    inset 0 0 0 5px #e9c27a,
-    inset 0 0 0 7px rgba(255,255,255,0.9),
+    inset 0 0 0 6px #e3a82b,
+    inset 0 0 0 9px #ffe08a,
+    inset 0 0 0 10px rgba(255,255,255,0.9),
     inset -6px -6px 14px rgba(0,0,0,0.12);
 }
-.card .core { background: #d9ae66; }
+.card .core { background: #d9a030; }
 .card .pip { background: radial-gradient(circle at 50% 38%, #6d0013 0%, #c4122f 62%, #ee3b55 100%); }
 .card .face-1 .pip:nth-child(5) {
   width: 132px;
