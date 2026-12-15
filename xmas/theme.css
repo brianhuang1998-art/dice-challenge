@@ -1,0 +1,215 @@
+/* Christmas theme, step 1: colors, header banner, icons. Loaded after the page's own <style>.
+   Colors are sampled from 聖誕節Naang 3.png. The editor dialog keeps the original look. */
+
+body,
+#overArea:not(.hidden) {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(255,255,255,0.55) 0 2px, transparent 3px) 0 0 / 46px 46px,
+    radial-gradient(circle at 70% 60%, rgba(255,255,255,0.4) 0 1.5px, transparent 2.5px) 0 0 / 34px 34px,
+    linear-gradient(160deg, #4a0309 0%, #6a000e 50%, #3c0206 100%);
+  background-color: #3c0206;
+}
+
+.layout {
+  --panel-border: #e9c27a;
+  --accent: #c4122f;
+}
+
+.card,
+.ladder {
+  box-shadow: 0 0 0 6px rgba(255,245,246,0.28), 0 14px 34px rgba(0,0,0,0.45);
+}
+
+.card {
+  background: radial-gradient(130% 80% at 50% 18%, #930a20 0%, #70000f 40%, #50000a 100%);
+  color: #fff5f6;
+}
+
+/* the banner stands in for the text title (kept for screen readers) */
+h1#title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* .card prefix beats ".card > *"; the negative margins cancel the card's padding */
+.card > .xmas-header {
+  display: block;
+  flex-shrink: 0;
+  width: calc(100% + 96px);
+  height: 170px;
+  object-fit: cover;
+  margin: -20px -48px 4px;
+  -webkit-mask-image: linear-gradient(#000 80%, transparent);
+  mask-image: linear-gradient(#000 80%, transparent);
+}
+
+.card .stage-label { color: #ffe3a8; }
+.card .next-prize { box-shadow: 0 0 0 2px #fff5f6; }
+.card .sum-label { opacity: 0.92; }
+.card .message.win { color: #b9f6c6; }
+.card .message.lose { color: #ffc2cc; }
+
+.card .guess-btn { background: #fff5f6; color: #9c0c26; box-shadow: 0 4px 0 #d9a3ae; }
+.card .guess-btn.selected { box-shadow: 0 4px 0 rgba(0,0,0,0.3), 0 0 0 4px #fff, 0 0 0 7px #e9c27a; }
+.card #btnOdd.selected { background: #e01e3c; color: #fff; }
+.card #btnEven.selected { background: #1f7a4d; color: #fff; }
+
+.card > .girl-bubble { --bd: #e9c27a; }
+
+/* ---------- prize list ---------- */
+.ladder { background: linear-gradient(180deg, #8a0a1e, #5a000b); }
+.ladder-title {
+  background: linear-gradient(180deg, #fff3cf, #e9b85a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 2px 2px rgba(0,0,0,0.5));
+}
+.ladder-ribbon { color: #9c0c26; background: #fff5f6; border-color: #e9c27a; }
+.ladder .edit-btn { color: #9c0c26; border-color: #e9c27a; }
+/* rows stay solid on the dark panel: the faded look would turn them muddy */
+.ladder .prize:not(.lost) { opacity: 1; }
+.ladder .prize:not(.current):not(.done):not(.lost) { filter: saturate(0.9) brightness(0.93); }
+
+/* ---------- end screen ---------- */
+#overArea .earned-caption,
+#overArea .earned-none { color: #fff5f6; }
+
+/* waiting dice are dimmed, not see-through: translucent white turns muddy on dark red */
+.card .dice-row:not(.ready) .dice-pedestal:not(.landed) { opacity: 1; filter: brightness(0.97) saturate(0.8); }
+
+/* portrait: the card grows by what the banner takes, so the win picture keeps its size */
+@media (max-aspect-ratio: 1/1) {
+  .card { height: 1186px; }
+}
+
+/* ========== step 2: snow drifts, string lights, falling snow, dice ========== */
+/* decorations never take clicks, and sit behind the dice, buttons and text */
+
+/* ---------- snow drift along the bottom of the game card ---------- */
+/* ::before paints ahead of the characters (same z-index, earlier in order), so they stand in front of it */
+.card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62px;
+  z-index: 0;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 700 62' preserveAspectRatio='none'%3E%3Cpath d='M0 30C40 8 90 10 130 26S220 44 270 26 370 6 420 24s100 24 140 6S660 8 700 28V62H0Z' fill='%23ffffff' opacity='.55'/%3E%3Cpath d='M0 44C50 24 100 28 150 40s100 12 150-4 100-14 150 2 110 16 150 0 70-14 100-4V62H0Z' fill='%23fbeef1'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+/* the buttons stand on the snow: a gold rim keeps the white ones apart from it */
+.card .guess-btn:not(.selected) { box-shadow: 0 0 0 2px #e9c27a, 0 4px 2px #b98a45; }
+
+/* ---------- snow resting on top of the prize list ---------- */
+/* a background layer, not a positioned element: placePrizeArt() measures against the ladder's ancestors */
+.ladder {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 20'%3E%3Cpath d='M0 0H140V5C134 5 134 12 128 12S122 6 114 6 108 17 101 17 95 7 86 7 78 11 71 11 64 5 55 6 50 15 43 15 37 6 28 7 21 12 15 12 8 5 0 5Z' fill='%23fdf4f6'/%3E%3C/svg%3E") left top / 140px 20px repeat-x border-box,
+    linear-gradient(180deg, #8a0a1e, #5a000b) border-box;
+}
+
+/* ---------- string lights (built by effects.js) ---------- */
+.card > .xmas-lights {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 40px;
+  z-index: 1;  /* over the banner, under the top-right character */
+  pointer-events: none;
+}
+.xmas-lights svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.xmas-lights b { position: absolute; inset: 0; will-change: opacity; animation: xmasTwinkle 1.8s ease-in-out infinite; }
+.xmas-lights b + b { animation-delay: -0.9s; }
+.xmas-lights i {
+  position: absolute;
+  width: 11px;
+  height: 15px;
+  margin-left: -5.5px;
+  border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  background: var(--b);
+  box-shadow: 0 0 9px 3px color-mix(in srgb, var(--b) 75%, transparent);  /* painted once: only the group's opacity animates */
+}
+.xmas-lights i::before {  /* the socket */
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: -4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: #8a6a36;
+}
+@keyframes xmasTwinkle { 50% { opacity: 0.5; } }
+
+/* ---------- falling snow (built by effects.js) ---------- */
+/* two sheets of flakes slide down as a whole, so only two layers move however many flakes there are */
+.card > .xmas-snow,
+#overArea > .xmas-snow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.xmas-snow b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--h);
+  will-change: transform;
+  animation: xmasFall 22s linear infinite;
+}
+.xmas-snow b + b { animation-duration: 34s; opacity: 0.6; }
+.xmas-snow i { position: absolute; border-radius: 50%; background: #fff; }
+/* each sheet holds its flakes twice, one screen apart, so the loop has no seam */
+@keyframes xmasFall {
+  from { transform: translateY(calc(-1 * var(--h))); }
+  to { transform: translateY(0); }
+}
+#overArea > .over-stage { position: relative; z-index: 1; }
+
+/* the dice get the whole frame budget while they are dragged or rolling */
+.card.xmas-busy .xmas-snow b,
+.card.xmas-busy .xmas-lights b,
+.card:has(.dice-row.rolling) .xmas-snow b,
+.card:has(.dice-row.rolling) .xmas-lights b { animation-play-state: paused; }
+
+/* ---------- dice: gold rim, red pips, a snowflake for the 1 ---------- */
+.card .face {
+  background: radial-gradient(120% 120% at 30% 25%, #ffffff 0%, #fffaf7 50%, #f4e3e2 100%);
+  box-shadow:
+    inset 0 0 0 5px #e9c27a,
+    inset 0 0 0 7px rgba(255,255,255,0.9),
+    inset -6px -6px 14px rgba(0,0,0,0.12);
+}
+.card .core { background: #d9ae66; }
+.card .pip { background: radial-gradient(circle at 50% 38%, #6d0013 0%, #c4122f 62%, #ee3b55 100%); }
+.card .face-1 .pip:nth-child(5) {
+  width: 132px;
+  height: 132px;
+  border-radius: 0;
+  clip-path: none;
+  box-shadow: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100' fill='none' stroke='%23c4122f' stroke-linecap='round' stroke-linejoin='round'%3E%3Cdefs%3E%3Cg id='a'%3E%3Cpath d='M0 0V-44' stroke-width='9'/%3E%3Cpath d='M-13 -40 0 -27 13 -40' stroke-width='7'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23a'/%3E%3Cuse href='%23a' transform='rotate(60)'/%3E%3Cuse href='%23a' transform='rotate(120)'/%3E%3Cuse href='%23a' transform='rotate(180)'/%3E%3Cuse href='%23a' transform='rotate(240)'/%3E%3Cuse href='%23a' transform='rotate(300)'/%3E%3Ccircle r='9' fill='%23c4122f' stroke='none'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-snow { display: none; }
+  .xmas-lights b { animation: none; }
+}
+
+/* ========== characters: the top-right one is off, the bottom two wear Santa hats ========== */
+.card > .bg-girl.bite { display: none; }
+/* the hat images already have the edge fade baked in (make_hats.py), so the hats are not faded */
+.card > .bg-girl.dice,
+.card > .bg-girl.cheer { -webkit-mask-image: none; mask-image: none; }
+
+/* portrait: the speech bubble is smaller and sits higher, so it does not cover the hat */
+@media (max-aspect-ratio: 1/1) {
+  .card > #girlBubble { translate: 0 -46px; font-size: 1.7rem; padding: 8px 18px; }
+}
