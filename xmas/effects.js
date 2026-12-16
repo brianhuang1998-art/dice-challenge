@@ -55,6 +55,19 @@
   HAND_DIE.y = (HAND_DIE.y * ORIGINAL_HEIGHT + HAT_PAD) / (ORIGINAL_HEIGHT + HAT_PAD);
   placeHandDie();
 
+  // The girl's picture has the original pink die painted in her hand, and the die on top of it flies off on every
+  // roll. A second Christmas die stays in her hand underneath, so the pink one never shows.
+  const restDie = handDie.cloneNode(true);
+  restDie.removeAttribute('id');
+  handDie.before(restDie);
+  const basePlaceHandDie = placeHandDie;
+  placeHandDie = function () {
+    basePlaceHandDie();
+    const { x, y, k } = handSpot();  // also while the other die is flying
+    restDie.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+  };
+  placeHandDie();
+
   // Final screen, portrait: the win pictures form a rectangular frame around the card, as many columns
   // and rows as fit. The ring layout of the base page tops out near 54px for 30 pictures; the frame holds 90px
   // ones (needs the taller stage set in theme.css). Landscape keeps the ring.

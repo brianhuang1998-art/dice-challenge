@@ -2339,7 +2339,7 @@
     locked = true;
     editBtn.disabled = true;
     showOverScreen(
-      `${wins}승에서 멈췄어요! 🎁 ${prizeLabel(prize)} GET! <span class="en">You stopped at ${wins} wins and take this prize!</span>`,
+      `${wins}승에서 멈췄어요! 🎁 ${prizeLabel(prize)} GET! <span class="en">You stopped at ${wins} ${wins === 1 ? 'win' : 'wins'} and take this prize!</span>`,
       'win',
       randomWinImg(),
     );
