@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="base/girl-dice.png?v=12">
+<link rel="preload" as="image" href="base/girl-dice.png?v=17">
 <link rel="preload" as="image" href="base/girl-cheer.png?v=2">
 <link rel="preload" as="image" href="base/girl-bite.png?v=2">
 <style>
@@ -815,7 +815,8 @@
     100% { transform: translate(var(--x4), var(--y4)) scale(var(--k4)); opacity: 0; }
   }
   @keyframes handSpin { to { transform: rotateX(720deg) rotateY(540deg) rotateZ(180deg); } }
-  .hand-die.gone { opacity: 0; transition: none; }
+  /* in her hand she holds the die painted in the picture; the 3D one only shows while it flies */
+  .card > .hand-die:not(.flying) { opacity: 0; transition: none; }
   .hand-flash {
     position: absolute;
     z-index: 0;
@@ -1402,7 +1403,7 @@
 <body>
   <div class="layout" id="layout">
   <div class="card" id="card">
-    <img class="bg-girl dice" src="base/girl-dice.png?v=12" width="968" height="872" fetchpriority="high" alt="">
+    <img class="bg-girl dice" src="base/girl-dice.png?v=17" width="968" height="872" fetchpriority="high" alt="">
     <img class="bg-girl cheer" src="base/girl-cheer.png?v=2" width="616" height="804" fetchpriority="high" alt="">
     <div class="girl-bubble" id="girlBubble" role="status" hidden></div>
     <img class="bg-girl bite" src="base/girl-bite.png?v=2" width="594" height="596" fetchpriority="high" alt="">

@@ -9,7 +9,7 @@ pixel coordinates, then fitted to each head. Locks of the girl's own hair are pa
 The page's radial edge fade is baked into the art here, before the hat is added, so the hat stays solid.
 """
 import math, pathlib, random, subprocess, sys, tempfile
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'xmas')
 
@@ -138,12 +138,56 @@ def lock_mask(W, H, pad, fit):
         d.polygon([((fx+x*sx)*s, (fy+y*sy+pad)*s) for x, y in poly], fill=255)
     return m.resize((W, H), Image.LANCZOS)
 
+# The die painted in girl-dice's hand is repainted as the Christmas die: white, gold edges, red pips, and a snowflake
+# instead of the heart. Points are in a 4x view of the original picture starting at (90, 520); her fingers stay as drawn.
+def christmas_die(src):
+    ox, oy, z, S = 90, 520, 4, 4
+    w, h = 255, 250
+    outline = [(50,320),(70,290),(150,205),(190,170),(300,80),(400,25),(450,8),(490,12),(560,40),(640,68),(690,88),(790,125),
+               (822,150),(840,185),(880,270),(920,400),(955,520),(972,590),(968,630),(950,655),(880,730),(800,800),(700,885),
+               (640,940),(600,970),(560,980),(500,962),(400,925),(300,878),(240,845),(210,805),(185,760),(150,670),(110,540),
+               (80,430),(55,365)]
+    big = lambda pts: [(x / z * S, y / z * S) for x, y in pts]
+    small = lambda im: im.resize((w, h), Image.LANCZOS)
+    m = Image.new('L', (w * S, h * S)); ImageDraw.Draw(m).polygon(big(outline), fill=255)
+    mask = small(m)
+    crop = src.crop((ox, oy, ox + w, oy + h))
+    rgb = crop.convert('RGB')
+    hue, sat, val = rgb.convert('HSV').split()
+    strong = sat.point(lambda v: 255 if v > 85 else 0)  # pips and heart
+    heart = Image.new('L', (w, h)); ImageDraw.Draw(heart).ellipse((76, 38, 145, 96), fill=255)
+    heart = ImageChops.multiply(sat.point(lambda v: 255 if v > 22 else 0), heart).filter(ImageFilter.MaxFilter(7))
+    body = Image.merge('HSV', (hue.point(lambda _: 28), sat.point(lambda v: v // 4), val)).convert('RGB')
+    pips = Image.merge('HSV', (hue.point(lambda _: 250), sat.point(lambda v: min(255, v + 25)), val.point(lambda v: v * 74 // 100))).convert('RGB')
+    die = Image.composite(pips, body, strong.filter(ImageFilter.GaussianBlur(.6)))
+    die = Image.composite(Image.new('RGB', (w, h), (254, 250, 246)), die, heart.filter(ImageFilter.GaussianBlur(1.5)))
+    deco = Image.new('RGBA', (w * S, h * S)); d = ImageDraw.Draw(deco)
+    gold = (212, 164, 62, 255)
+    d.line(big(outline + outline[:2]), fill=gold, width=5 * S, joint='curve')
+    for edge in ([(62,320),(250,395),(440,470)], [(440,470),(630,320),(822,152)], [(440,470),(510,710),(588,955)]):
+        d.line(big(edge), fill=(222, 182, 96, 220), width=int(2.6 * S), joint='curve')
+    c, u, v = (445, 240), (202, -147), (190, 78)  # snowflake centre and the top face's two half-axes
+    at = lambda a, b: (c[0] + a * u[0] + b * v[0], c[1] + a * u[1] + b * v[1])
+    r = .5
+    for i in range(6):
+        t = math.pi * i / 3 + math.pi / 6
+        pt = lambda k, off=0: (k * math.cos(t) * r + off * math.cos(t + math.pi/2) * r, k * math.sin(t) * r + off * math.sin(t + math.pi/2) * r)
+        lines = [[pt(0), pt(1)]] + [[pt(k), (pt(k)[0] + .3 * r * math.cos(t + s * .9), pt(k)[1] + .3 * r * math.sin(t + s * .9))] for k in (.55,) for s in (-1, 1)]
+        for ln in lines:
+            d.line(big([at(*q) for q in ln]), fill=(176, 22, 48, 255), width=int(3.4 * S), joint='curve')
+    die = die.convert('RGBA'); die.alpha_composite(small(deco))
+    out = Image.composite(die.convert('RGB'), rgb, mask).convert('RGBA'); out.putalpha(crop.getchannel('A'))
+    res = src.copy(); res.paste(out, (ox, oy))
+    return res
+
 with tempfile.TemporaryDirectory() as t:
     t = pathlib.Path(t)
     for name, hat in HATS.items():
         pad, fit = hat['pad'], hat['fit']
         CONE, brim, pom, cloth, fur, shadow = shapes(hat['drop'])
         src = Image.open(f'base/{name}.png').convert('RGBA')
+        if name == 'girl-dice':
+            src = christmas_die(src)
         W, H0 = src.size; H = H0 + pad
         faded = src.copy(); faded.putalpha(ImageChops.multiply(src.getchannel('A'), edge_fade(W, H0)))
         girl = Image.new('RGBA', (W, H)); girl.paste(faded, (0, pad))
