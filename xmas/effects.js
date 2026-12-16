@@ -10,7 +10,7 @@
     // one sheet: every moving layer costs the graphics card a full-size picture each frame
     const layer = el('b');
     for (let n = 0; n < flakes; n++) {
-      const size = rand(3, 8);
+      const size = rand(5, 12);
       const left = rand(0, 100);
       const top = rand(0, height);
       const opacity = rand(0.3, 0.85);
