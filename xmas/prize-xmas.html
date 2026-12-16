@@ -2226,6 +2226,17 @@
     const CHEER_PAD = 160, face = (CHEER_PAD + 0.28 * 804) / (CHEER_PAD + 804);  // the picture has CHEER_PAD px of hat room on top
     girlBubble.style.bottom = `${card.offsetHeight - cheerGirl.offsetTop - cheerGirl.offsetHeight * face}px`;
     fitBubble(edge);
+    // shrinking alone may not clear the text above: push the bubble down until it starts below the sum / hint line
+    // (after a wrong guess, below the "game over" line)
+    const lose = girlBubble.classList.contains('lose');
+    const cr = card.getBoundingClientRect();
+    const k = cr.width / card.offsetWidth;
+    let lineBottom = ((lose ? message : sumLabel).getBoundingClientRect().bottom - cr.top) / k + 6;
+    // on a loss the sum line is only now sliding up to translate 0, and the message moves with it: measure where they will end up
+    if (lose) lineBottom -= parseFloat(getComputedStyle(sumLabel).translate.split(' ')[1]) || 0;
+    const lift = parseFloat(getComputedStyle(girlBubble).translate.split(' ')[1]) || 0;  // the theme shifts the bubble up with `translate`
+    const maxBottom = card.offsetHeight - (lineBottom - lift) - girlBubble.offsetHeight;
+    if (parseFloat(girlBubble.style.bottom) > maxBottom) girlBubble.style.bottom = `${maxBottom}px`;
     const left = card.offsetWidth - edge - girlBubble.offsetWidth;
     const faceX = cheerGirl.offsetLeft + cheerGirl.offsetWidth * 0.5;
     const tail = Math.max(18, Math.min(girlBubble.offsetWidth - 34, faceX - left - 7));
@@ -2267,6 +2278,7 @@
       sumLabel.classList.add('compact');
       swapImage(winImg, randomWinImg());
       winImg.classList.remove('invisible');
+      placeBubble();  // again, now that the sum line and the win picture have their final layout
       setTimeout(() => {
         if (stage >= settings.stages) {
           showFinalWin();

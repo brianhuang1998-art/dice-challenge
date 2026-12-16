@@ -232,9 +232,9 @@ h1#title {
 
 /* portrait: the speech bubble is smaller and sits higher, so it does not cover the hat */
 @media (max-aspect-ratio: 1/1) {
-  .card > #girlBubble { translate: 0 -140px; font-size: 1.55rem; padding: 7px 16px; }
+  .card > #girlBubble { translate: 0 -140px; font-size: 1.95rem; padding: 7px 16px; }
   /* the wrong-guess line is short: back to the base page's size (the smaller size is for the long win line) */
-  .card > #girlBubble.lose { font-size: 2.1rem; padding: 14px 26px; }
+  .card > #girlBubble.lose { font-size: 2.6rem; padding: 14px 26px; }
 }
 
 /* ========== tension stages (the last ones before the grand prize) ========== */
