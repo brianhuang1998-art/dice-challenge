@@ -1230,6 +1230,8 @@
   }
   @media (max-aspect-ratio: 1/1) {
     .over-stage { width: var(--over-w, 705px); height: 1000px; }  /* portrait: same width as the stacked game */
+    /* the final screen is taller: 30 pictures of 90px need a frame of 7 columns x 10 rows around the card */
+    .over-stage:has(.final-area:not(.hidden)) { height: 1160px; }
     /* the tall stage would make a height-filling picture wider than the stage, so size it by width */
     .over-stage .result-img { width: 100%; height: auto; max-height: 100%; align-self: center; }
     /* smaller chips keep even 9 prizes to two lines, so the picture keeps its full 9:10 size */
@@ -1238,7 +1240,7 @@
     .over-stage .prize-chip { padding: 2px 9px; font-size: 0.85rem; border-width: 1.5px; }
     .over-stage .earned.single-view .prize-chip { font-size: 1.6rem; padding: 5px 18px; border-width: 2px; }
     .over-stage .earned.single-view .earned-caption { font-size: 1.3rem; }
-    .final-area .grand-card { width: 400px; }
+    .final-area .grand-card { width: 470px; min-height: 560px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     .final-area .win-gallery img { width: 90px; height: 90px; }
   }
   #overMessage { grid-area: msg; }
@@ -2325,7 +2327,7 @@
     locked = true;
     editBtn.disabled = true;
     showOverScreen(
-      `${wins}승에서 멈췄어요! 🎁 ${prizeLabel(prize)} GET! <span class="en">You stopped at ${wins} wins and take this prize!</span>`,
+      `${wins}승에서 멈췄어요! 🎁 ${prizeLabel(prize)} GET! <span class="en">You stopped at ${wins} ${wins === 1 ? 'win' : 'wins'} and take this prize!</span>`,
       'win',
       randomWinImg(),
     );
@@ -2361,12 +2363,12 @@
     stageLabel.classList.add('hidden');
     gameArea.classList.add('hidden');
     overArea.classList.remove('hidden');
+    finalArea.classList.add('hidden');  // before fitting: the final screen is taller than the others
     fitToWindow(overStage);
     overMessage.innerHTML = html;
     overMessage.className = `message ${tone}`;
     overImg.classList.toggle('hidden', !imgSrc);
     if (imgSrc) swapImage(overImg, imgSrc);
-    finalArea.classList.add('hidden');
     earned.replaceChildren();
   }
 
@@ -2438,6 +2440,7 @@
       return img;
     });
     winGallery.replaceChildren(...imgs);
+    fitToWindow(overStage);  // again: the stage just grew
     layoutWinGallery();
     heartRain();
   }
@@ -2449,7 +2452,7 @@
       grandCard.offsetWidth, grandCard.offsetHeight);
   }
 
-  // Space between the grand card and the nearest picture: landscape / portrait screens.
+  // Space between the grand card and the nearest picture (landscape, and the portrait fallback).
   const RING_GAP = { wide: 45, tall: 30 };
   const PICTURE_GAP = 6;   // least space between two neighbouring pictures
   const PICTURE_MAX = 160; // largest picture size tried
@@ -2458,6 +2461,8 @@
   // touching or leaving the w x h box, then spreads the pictures evenly along that ring
   // (by distance along the curve), clockwise from the top centre.
   function placeAroundCard(imgs, w, h, cardW, cardH) {
+    // portrait: a rectangular frame holds much bigger pictures than the ring
+    if (matchMedia('(max-aspect-ratio: 1/1)').matches && placeFrame(imgs, w, h, cardW, cardH)) return;
     const gap = matchMedia('(max-aspect-ratio: 1/1)').matches ? RING_GAP.tall : RING_GAP.wide;
     for (let size = PICTURE_MAX; size >= 40; size -= 2) {
       const centres = ringAroundCard(imgs.length, size, gap, cardW, cardH, w, h);
@@ -2470,6 +2475,36 @@
     // nothing fit (e.g. a very tall card): small pictures on the largest ring the box allows
     const size = 40;
     putOnRing(imgs, ringPoints((w - size) / 2, (h - size) / 2, imgs.length), size, w, h);
+  }
+
+  // Pictures on a rectangle around the card, as big as possible up to FRAME_PICTURE. false if no frame fits.
+  const FRAME_PICTURE = 90;
+  function placeFrame(imgs, w, h, cardW, cardH) {
+    const n = imgs.length, gap = 8, room = 14;  // least gap between pictures / between the card and the frame
+    let best = null;
+    for (let nx = 2; nx <= 14; nx++) {
+      for (let ny = 2; ny <= 14; ny++) {
+        const slots = 2 * nx + 2 * ny - 4;
+        if (slots < n) continue;
+        const size = Math.floor(Math.min((w - (nx - 1) * gap) / nx, (h - (ny - 1) * gap) / ny, FRAME_PICTURE));
+        if (size < 40) continue;
+        if (w - 2 * (size + gap) < cardW + 2 * room || h - 2 * (size + gap) < cardH + 2 * room) continue;  // the card must fit inside
+        if (!best || size > best.size || (size === best.size && slots < best.slots)) best = { nx, ny, size, slots };
+      }
+    }
+    if (!best) return false;
+    const { nx, ny, size, slots } = best;
+    const stepX = (w - size) / (nx - 1), stepY = (h - size) / (ny - 1);  // spread to the box edges
+    const at = (c, r) => [(c - (nx - 1) / 2) * stepX, (r - (ny - 1) / 2) * stepY];
+    const ring = [];  // clockwise from the top-left corner
+    for (let c = 0; c < nx; c++) ring.push(at(c, 0));
+    for (let r = 1; r < ny; r++) ring.push(at(nx - 1, r));
+    for (let c = nx - 2; c >= 0; c--) ring.push(at(c, ny - 1));
+    for (let r = ny - 2; r >= 1; r--) ring.push(at(0, r));
+    const start = Math.floor(nx / 2);  // the pop-in begins at the top centre
+    const centres = Array.from({ length: n }, (_, i) => ring[(start + Math.floor(i * slots / n)) % slots]);
+    putOnRing(imgs, centres, size, w, h);
+    return true;
   }
 
   function putOnRing(imgs, centres, size, w, h) {
