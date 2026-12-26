@@ -1906,7 +1906,8 @@
       if (!boxW[i]) return 1;  // hidden right now
       const grand = el.parentElement.classList.contains('grand');
       const fixed = portrait ? NAME_WIDTH.portrait : grand ? NAME_WIDTH.landscapeGrand : NAME_WIDTH.landscape;
-      const room = Math.min(fixed, boxW[i]) - 1;
+      // 3% spare: on low-density screens the painted glyphs run a little wider than the measured scale, and would get an ellipsis
+      const room = Math.min(fixed, boxW[i]) * 0.97;
       if (textW[i] <= room) return 1;
       return Math.max(MIN_NAME_FIT, Math.floor(room / textW[i] * 1000) / 1000);
     });
