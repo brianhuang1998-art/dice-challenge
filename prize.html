@@ -1486,6 +1486,7 @@
    <div class="over-stage" id="overStage">
     <div class="message" id="overMessage"></div>
     <img id="overImg" class="result-img" src="" alt="Stage result">
+    <video id="overVideo" class="result-img hidden" muted loop playsinline preload="auto"></video>
     <div class="final-area hidden" id="finalArea">
       <div class="grand-card" id="grandCard">
         <div class="grand-crown">👑</div>
@@ -1612,6 +1613,7 @@
   const MAX_SPIN_SPEED = 2500; // degrees per second
   const WIN_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', 'aa', 'ab'];
   const LOSE_IMG_COUNT = 41;
+  const LOSE_VIDEOS = ['fail/42.mp4'];  // muted looping clips, drawn with the same odds as each lose picture
   // Bump after replacing any image file so browsers stop showing the cached old one.
   const IMG_VERSION = 13;
   const IMG_REVEAL_MAX_MS = 600;  // longest wait for a new win/lose picture before showing it anyway
@@ -1638,6 +1640,11 @@
   function imgUrl(name) {
     const dir = typeof name === 'number' ? 'fail' : 'success';
     return `${dir}/${name}.jpg?v=${IMG_VERSION}`;
+  }
+
+  function randomLoseMedia() {
+    const i = Math.floor(Math.random() * (LOSE_IMG_COUNT + LOSE_VIDEOS.length));
+    return i < LOSE_IMG_COUNT ? imgUrl(i + 1) : `${LOSE_VIDEOS[i - LOSE_IMG_COUNT]}?v=${IMG_VERSION}`;
   }
 
   // Changing src keeps painting the previous picture until the new one is decoded,
@@ -1807,6 +1814,7 @@
   const overArea = document.getElementById('overArea');
   const overMessage = document.getElementById('overMessage');
   const overImg = document.getElementById('overImg');
+  const overVideo = document.getElementById('overVideo');
   const restartBtn = document.getElementById('restartBtn');
   const winImg = document.getElementById('winImg');
   const layout = document.getElementById('layout');
@@ -2356,7 +2364,7 @@
     updateCashOut();
   }
 
-  // Swaps the game card for the full-screen result; imgSrc may be empty for no picture.
+  // Swaps the game card for the full-screen result; imgSrc may be a picture, a video, or empty for neither.
   function showOverScreen(html, tone, imgSrc) {
     hideBubble();
     title.classList.add('hidden');
@@ -2367,8 +2375,16 @@
     fitToWindow(overStage);
     overMessage.innerHTML = html;
     overMessage.className = `message ${tone}`;
-    overImg.classList.toggle('hidden', !imgSrc);
-    if (imgSrc) swapImage(overImg, imgSrc);
+    const isVideo = imgSrc.includes('.mp4');
+    overImg.classList.toggle('hidden', !imgSrc || isVideo);
+    overVideo.classList.toggle('hidden', !isVideo);
+    overVideo.pause();
+    if (isVideo) {
+      overVideo.src = imgSrc;
+      overVideo.play().catch(() => {});  // if autoplay is refused, the first frame stays up
+    } else if (imgSrc) {
+      swapImage(overImg, imgSrc);
+    }
     earned.replaceChildren();
   }
 
@@ -2376,7 +2392,7 @@
     showOverScreen(
       `스테이지 ${lostAtStage}에서 패배했습니다! <span class="en">You lost at Stage ${lostAtStage}!</span>`,
       'lose',
-      imgUrl(Math.floor(Math.random() * LOSE_IMG_COUNT) + 1),
+      randomLoseMedia(),
     );
     // rule: losing forfeits the last cleared stage's prize
     showPrizeChips(lostAtStage > 1 ? [ladder[lostAtStage - 2]] : [], false);
@@ -2578,6 +2594,7 @@
     stageLabel.classList.remove('hidden');
     gameArea.classList.remove('hidden');
     overArea.classList.add('hidden');
+    overVideo.pause();
   }
 
   // ---------- prize editor ----------
